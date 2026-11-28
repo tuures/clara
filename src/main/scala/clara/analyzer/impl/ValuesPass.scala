@@ -1,7 +1,8 @@
 package clara.analyzer.impl
 
 import clara.asg.{Terms, Types}
-import clara.ast.{Ast, SourceMessage}
+import clara.ast.Ast
+import clara.message.PosMessage
 
 import clara.util.Safe._
 
@@ -84,7 +85,7 @@ object ValuesPass {
       ValueExprAnalyzer.valueExprTerm(currentEnv, valueExprAst).flatMap { valueExprTerm =>
         val isUnit = valueExprTerm.typ === Types.Uni
 
-        lazy val discardWarning = SourceMessage(valueExprAst.pos, "Non-unit value discarded in block")
+        lazy val discardWarning = PosMessage(valueExprAst.pos, "Non-unit value discarded in block")
         val maybeDiscardWarning = if (!isLast && !isUnit) Seq(discardWarning) else Nil
 
         An.valid(Step(currentEnv, Seq(valueExprTerm), Some(valueExprTerm.typ))).tellWarnings(maybeDiscardWarning)

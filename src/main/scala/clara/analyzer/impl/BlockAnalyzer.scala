@@ -1,7 +1,8 @@
 package clara.analyzer.impl
 
 import clara.asg.{DefId, Terms, TypeCons, Types}
-import clara.ast.{Ast, Pos, SourceMessage}
+import clara.ast.{Ast, Pos}
+import clara.message.PosMessage
 
 import clara.util.Safe._
 
@@ -26,20 +27,20 @@ import clara.util.Safe._
 // the pass goes on (An.stepDeferring).
 object BlockAnalyzerImpl {
 
-  def unusedDefinitionWarnings(env: Env, usageTrace: UsageTrace): Seq[SourceMessage] = {
+  def unusedDefinitionWarnings(env: Env, usageTrace: UsageTrace): Seq[PosMessage] = {
     // TODO: Ignore exported definitions even when unused, and the members of exported namespaces.
     def isUsed(defId: DefId) = usageTrace.defs.contains(defId)
 
-    def unused(scope: BlockScope, nsPath: Seq[String]): Seq[(DefId, SourceMessage)] = {
+    def unused(scope: BlockScope, nsPath: Seq[String]): Seq[(DefId, PosMessage)] = {
       def qualified(name: String): String = (nsPath :+ name).safeString(".")
 
       val unusedTypes = scope.types.entries.flatMap {
         case (name, EnvTypeCon(con, defId)) if !isUsed(defId) =>
-          Seq(defId -> SourceMessage(con.definedAt, safe"Unused type `${qualified(name)}`"))
+          Seq(defId -> PosMessage(con.definedAt, safe"Unused type `${qualified(name)}`"))
         case (name, EnvCompanion(con, _, defId)) if !isUsed(defId) =>
-          Seq(defId -> SourceMessage(con.definedAt, safe"Unused type `${qualified(name)}`"))
+          Seq(defId -> PosMessage(con.definedAt, safe"Unused type `${qualified(name)}`"))
         case (name, EnvNamespace(_, defId, definedAt)) if !isUsed(defId) =>
-          Seq(defId -> SourceMessage(definedAt, safe"Unused namespace `${qualified(name)}`"))
+          Seq(defId -> PosMessage(definedAt, safe"Unused namespace `${qualified(name)}`"))
         case (_, _: EnvTypeCon) => Nil
         // an unused namespace (or a type with companion) is only reported alone if unused
         // if used, recurse to check its members
@@ -48,7 +49,7 @@ object BlockAnalyzerImpl {
       }
       val unusedValues = scope.values.entries.collect {
         case (name, EnvValue(_, defId, _, definedAt)) if !isUsed(defId) =>
-          defId -> SourceMessage(definedAt, safe"Unused value `${qualified(name)}`")
+          defId -> PosMessage(definedAt, safe"Unused value `${qualified(name)}`")
       }
 
       unusedTypes ++ unusedValues
@@ -67,11 +68,11 @@ object BlockAnalyzerImpl {
 
     returnType match {
       case Some(typ) if isModuleBlock && (typ !== Types.Uni) => An.valid(Terms.Block(contents, typ)).
-        tellWarning(SourceMessage(blockPos, "Non-unit value discarded in module"))
+        tellWarning(PosMessage(blockPos, "Non-unit value discarded in module"))
       case Some(typ) => An.valid(Terms.Block(contents, typ))
       case None if contents.isEmpty => An.valid(Terms.Block(contents, Types.Uni))
       case None => An.valid(Terms.Block(contents, Types.Uni)).
-        tellWarning(SourceMessage(blockPos, "Block should end with an expression. Implicitly returning unit."))
+        tellWarning(PosMessage(blockPos, "Block should end with an expression. Implicitly returning unit."))
     }
   }
 

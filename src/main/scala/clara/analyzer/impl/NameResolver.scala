@@ -1,7 +1,8 @@
 package clara.analyzer.impl
 
 import clara.asg.{DefId, NsId, Terms, TypeCons}
-import clara.ast.{Ast, Pos, SourceMessage}
+import clara.ast.{Ast, Pos}
+import clara.message.PosMessage
 
 import clara.util.Safe._
 
@@ -12,7 +13,7 @@ case class NameResolverImpl(env: Env) {
     def valueEntry(name: String): Option[EnvValueEntry]
     def typeEntry(name: String): Option[EnvTypeEntry]
     def qualified(name: String): String
-    def notFound(kind: String, name: String, pos: Pos): SourceMessage
+    def notFound(kind: String, name: String, pos: Pos): PosMessage
     def enterNs(name: String, members: BlockScope): NamespaceLookup
   }
 
@@ -20,7 +21,7 @@ case class NameResolverImpl(env: Env) {
     def valueEntry(name: String): Option[EnvValueEntry] = env.getValueEntry(name)
     def typeEntry(name: String): Option[EnvTypeEntry] = env.getTypeEntry(name)
     def qualified(name: String): String = name
-    def notFound(kind: String, name: String, pos: Pos): SourceMessage = SourceMessage(pos, safe"Unknown $kind `$name`")
+    def notFound(kind: String, name: String, pos: Pos): PosMessage = PosMessage(pos, safe"Unknown $kind `$name`")
     def enterNs(name: String, members: BlockScope): NamespaceLookup = NamespaceLookup(Vector(name), members)
   }
 
@@ -28,8 +29,8 @@ case class NameResolverImpl(env: Env) {
     def valueEntry(name: String): Option[EnvValueEntry] = members.values.get(name)
     def typeEntry(name: String): Option[EnvTypeEntry] = members.types.get(name)
     def qualified(name: String): String = (nsPath :+ name).safeString(".")
-    def notFound(kind: String, name: String, pos: Pos): SourceMessage =
-      SourceMessage(pos, safe"`$name` is not a member of namespace `${nsPath.safeString(".")}`")
+    def notFound(kind: String, name: String, pos: Pos): PosMessage =
+      PosMessage(pos, safe"`$name` is not a member of namespace `${nsPath.safeString(".")}`")
     def enterNs(name: String, members: BlockScope): NamespaceLookup = NamespaceLookup(nsPath :+ name, members)
   }
 
@@ -44,19 +45,19 @@ case class NameResolverImpl(env: Env) {
     case Some(EnvNamespaceRef(nsId, defId)) if hasApply(nsId) =>
       valueIn(lookup.enterNs(name, env.namespaceMembers(nsId)), TypeCons.ConstructorName, pos).tellUsage(defId, pos)
     case Some(_: EnvNamespaceRef) =>
-      An.error(SourceMessage(pos, safe"`${lookup.qualified(name)}` is a namespace, not a value"))
+      An.error(PosMessage(pos, safe"`${lookup.qualified(name)}` is a namespace, not a value"))
     // a function of the function run being analyzed, see ValuesPass.functionRuns
     case Some(EnvDeclaredValue(defId, definedInNs, _)) if env.isForwardReferable(defId) => env.signature(defId) match {
       case Some(typ) => An.valid(Terms.NamedValue(name, definedInNs, typ)).tellUsage(defId, pos)
-      case None => An.error(SourceMessage(pos,
+      case None => An.error(PosMessage(pos,
         safe"`${lookup.qualified(name)}` needs a type annotation to be used before its definition"
       ))
     }
     case Some(_: EnvDeclaredValue) =>
-      An.error(SourceMessage(pos, safe"`${lookup.qualified(name)}` is used before its definition"))
+      An.error(PosMessage(pos, safe"`${lookup.qualified(name)}` is used before its definition"))
     case None => lookup.typeEntry(name) match {
       case Some(_) =>
-        An.error(SourceMessage(pos, safe"Unknown value `${lookup.qualified(name)}`. Type `${lookup.qualified(name)}` cannot be used as a value."))
+        An.error(PosMessage(pos, safe"Unknown value `${lookup.qualified(name)}`. Type `${lookup.qualified(name)}` cannot be used as a value."))
       case None => An.error(lookup.notFound("value", name, pos))
     }
   }
@@ -69,7 +70,7 @@ case class NameResolverImpl(env: Env) {
         case Some(EnvTypeCon(con, defId)) => An.valid(con).tellUsage(defId, pos)
         case Some(EnvCompanion(con, _, defId)) => An.valid(con).tellUsage(defId, pos)
         case Some(_: EnvNamespace) =>
-          An.error(SourceMessage(pos, safe"`${lookup.qualified(name)}` is a namespace, not a type"))
+          An.error(PosMessage(pos, safe"`${lookup.qualified(name)}` is a namespace, not a type"))
         case None => An.error(lookup.notFound("type", name, pos))
       }
     }
@@ -147,13 +148,13 @@ case class NameResolverImpl(env: Env) {
 
   // the reason why an nsPath doesn't name a namespace as data so that isNamespace can also answer whether it does
   sealed trait NamespaceLookupFailure {
-    def message: SourceMessage
+    def message: PosMessage
   }
   case class NoSuchName(lookup: Lookup, name: Ast.NameWithPos) extends NamespaceLookupFailure {
     def message = lookup.notFound("namespace", name.name, name.pos)
   }
   case class NotNamespace(lookup: Lookup, name: Ast.NameWithPos) extends NamespaceLookupFailure {
-    def message = SourceMessage(name.pos, safe"`${lookup.qualified(name.name)}` is not a namespace")
+    def message = PosMessage(name.pos, safe"`${lookup.qualified(name.name)}` is not a namespace")
   }
 
 }

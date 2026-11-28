@@ -1,6 +1,9 @@
 package clara
 
-import clara.util.{FileIo, Message}
+import java.nio.file.Paths
+
+import clara.message.{Message, MessageFormat, MessageLevel}
+import clara.util.FileIo
 
 import clara.util.Safe._
 
@@ -8,17 +11,17 @@ object ClaraCli {
 
   case class Options(
     val inputPath: String,
-    val outputPath: Option[String],
+    val outputDir: Option[String],
   )
 
-  val OutputPath = "-o"
+  val OutputDir = "-o"
 
   def parseCmdLineOptions(args: List[String]) = {
     def unexpected(s: String) = Left(s"Unexpected command line argument: $s")
-    def p(as: List[String], inputPath: Option[String], outputPath: Option[String]): Either[String, Options] = as match {
-      case `OutputPath` :: str :: rest => p(rest, inputPath, Some(str))
-      case str :: rest if inputPath.isEmpty => p(rest, Some(str), outputPath)
-      case Nil => inputPath.toRight("Missing input file").map(Options(_, outputPath))
+    def p(as: List[String], inputPath: Option[String], outputDir: Option[String]): Either[String, Options] = as match {
+      case `OutputDir` :: str :: rest => p(rest, inputPath, Some(str))
+      case str :: rest if inputPath.isEmpty => p(rest, Some(str), outputDir)
+      case Nil => inputPath.toRight("Missing input file").map(Options(_, outputDir))
       case rest => unexpected(rest.safeString(" "))
     }
 
@@ -28,32 +31,38 @@ object ClaraCli {
   val usage = safe"""
   |Usage: [options] <input file>
   |Options:
-  |  ${OutputPath}\toutput path
+  |  ${OutputDir}\toutput directory, the directory of the input file by default
   """.stripMargin
 
-  def printMessages(prefix: String, messages: Seq[Message]): Unit =
-    messages.map(_.humanFormat.replaceAll("(^|\n)", "$1" + prefix)).foreach(println)
+  def run(options: Options): Boolean = {
+    val program = Compiler.compileProgram(options.inputPath)
+    val outputDir = options.outputDir.map(Paths.get(_)).getOrElse(program.sourceRoot)
+    val writeErrors = program.modules.getOrElse(Nil).flatMap { module =>
+      val outputPath = outputDir.resolve(module.modulePath.outputFile)
 
-  def run(options: Options): Unit =
-    Compiler.compileFile(options.inputPath).flatMap { case (jsSource, warnings) =>
-      printMessages("WARN: ", warnings)
-      options.outputPath match {
-        case Some(outputPath) => FileIo.writeFile(outputPath, jsSource)
-        case None => Right(println(jsSource))
-      }
-    } match {
-      case Right(()) => ()
-      case Left(errors) => printMessages("ERROR: ", errors)
+      FileIo.writeFile(outputPath, module.js).fold(
+        failure => Seq(Message.General(MessageLevel.Error, safe"Could not write file `${outputPath.toString}`: $failure")),
+        _ => Nil,
+      )
     }
+    val messages = program.messages ++ writeErrors
+
+    messages.map(MessageFormat.compact).foreach(println)
+
+    messages.forall(_.level !== MessageLevel.Error)
+  }
 
   def main(args: Array[String]): Unit = {
-    parseCmdLineOptions(args.toList) match {
+    val succeeded = parseCmdLineOptions(args.toList) match {
       case Right(options) => run(options)
       case Left(errorMessage) => {
         println(usage)
         println(errorMessage)
+        false
       }
     }
+
+    if (!succeeded) sys.exit(1)
   }
 
 }

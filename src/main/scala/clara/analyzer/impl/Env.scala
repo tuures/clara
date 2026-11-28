@@ -2,7 +2,8 @@ package clara.analyzer.impl
 
 import clara.util.Safe._
 
-import clara.ast.{Pos, SourceMessage}
+import clara.ast.Pos
+import clara.message.PosMessage
 import clara.asg.{DefId, Namespace, NsId, TypeConId, TypeCons}
 import clara.asg.Types.Type
 import clara.asg.TypeCons.TypeCon
@@ -145,7 +146,7 @@ case class Env(
   def method(con: TypeCon, name: String): Option[EnvMethod] = methods.get(con.tcId).flatMap(_.get(name))
   def addMethod(con: TypeCon, name: String, m: EnvMethod, pos: Pos): An[Env] = {
     lazy val error =
-      SourceMessage(pos, safe"Method with name `${name}` already exists for type `${TypeCons.toSource(con)}`")
+      PosMessage(pos, safe"Method with name `${name}` already exists for type `${TypeCons.toSource(con)}`")
     val methodsUpdated = methods.get(con.tcId).getOrElse(Namespace.empty[EnvMethod]).
       add((name, m)).map(ns => methods.addOrModify((con.tcId, ns)))
 
@@ -162,12 +163,12 @@ case class Env(
   private def addValueEntry(name: String, entry: EnvValueEntry, pos: Pos): An[Env] =
     local.values.add((name, entry)) match {
       case Some(updatedNs) => An.valid(withLocalValues(updatedNs))
-      case None => An.error(SourceMessage(pos, safe"Cannot shadow existing value with same name `${name}`"))
+      case None => An.error(PosMessage(pos, safe"Cannot shadow existing value with same name `${name}`"))
     }
   private def addTypeEntry(name: String, entry: EnvTypeEntry, pos: Pos): An[Env] =
     local.types.add((name, entry)) match {
       case Some(updatedNs) => An.valid(withLocalTypes(updatedNs))
-      case None => An.error(SourceMessage(pos, safe"Cannot shadow existing type with same name `${name}`"))
+      case None => An.error(PosMessage(pos, safe"Cannot shadow existing type with same name `${name}`"))
     }
 }
 

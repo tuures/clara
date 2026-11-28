@@ -1,7 +1,8 @@
 package clara.analyzer.impl
 
 import clara.asg.{Attributes, DefId, Terms, Types, TypeCons, Namespace}
-import clara.ast.{Ast, Pos, SourceMessage}
+import clara.ast.{Ast, Pos}
+import clara.message.PosMessage
 
 import clara.util.Safe._
 
@@ -18,7 +19,7 @@ case class MethodSectionAnalyzerImpl(env: Env, targetCon: TypeCons.TypeCon) {
           An.valid(attributes.copy(emitKind = Some(Attributes.InstanceProperty)))
         case ("emitName", Some(emitName)) =>
           An.valid(attributes.copy(emitName = Some(emitName)))
-        case _ => An.error(SourceMessage(pos, "Invalid attribute for a method declaration"))
+        case _ => An.error(PosMessage(pos, "Invalid attribute for a method declaration"))
       }
     }
   }
@@ -26,7 +27,7 @@ case class MethodSectionAnalyzerImpl(env: Env, targetCon: TypeCons.TypeCon) {
   def walkMethodDefAttributes(attributes: Seq[Ast.Attribute]): An[Attributes.MethodAttributes] = {
     // TODO error for duplicate attributes?
     An.step(attributes)(Attributes.MethodAttributes()) { case (_, Ast.Attribute(_, _, pos)) =>
-      An.error(SourceMessage(pos, "Invalid attribute for a method definition"))
+      An.error(PosMessage(pos, "Invalid attribute for a method definition"))
     }
   }
 
@@ -50,7 +51,7 @@ case class MethodSectionAnalyzerImpl(env: Env, targetCon: TypeCons.TypeCon) {
   }
 
   def memberTargets(alias: Types.Alias, typ: Types.Type, pos: Pos): An[Seq[(TypeCons.TypeCon, Types.Type)]] = {
-    lazy val cannotHaveMethods = An.error(SourceMessage(pos,
+    lazy val cannotHaveMethods = An.error(PosMessage(pos,
       safe"`::methods` of `${Types.toSource(alias)}` would add methods to `${Types.toSource(typ)}`, " +
         "only tagged, boxed, opaque and singleton types can have methods"
     ))
@@ -76,7 +77,7 @@ case class MethodSectionAnalyzerImpl(env: Env, targetCon: TypeCons.TypeCon) {
     }
     val isEveryInstantiation = typeArgParamIds.distinct.length === typeArgs.length
 
-    An.errorIf(!isEveryInstantiation)(SourceMessage(pos,
+    An.errorIf(!isEveryInstantiation)(PosMessage(pos,
       safe"`::methods` of `${Types.toSource(alias)}` would only apply to `${Types.toSource(target)}`, " +
         safe"not to every `${TypeCons.toSource(target.con)}`, which isn't supported yet"
     ))
@@ -91,14 +92,14 @@ case class MethodSectionAnalyzerImpl(env: Env, targetCon: TypeCons.TypeCon) {
 
   def methodDeclSection(section: Ast.MethodDeclSection): An[Env] = targetCon match {
     case TypeCons.WrapperTypeCon(Ast.TypeDefKind.Alias, _, _, _, _, _) =>
-      An.error(SourceMessage(section.pos, "`::declare ::methods` of an alias isn't supported yet"))
+      An.error(PosMessage(section.pos, "`::declare ::methods` of an alias isn't supported yet"))
     case _ => withTargetType(section.typeParams, section.pos) { (typeParamsEnv, paramCons, targetType) =>
       An.stepDeferring(section.methods)(env) {
         case (sectionEnv, Ast.MethodDecl(attributes, Ast.NameWithPos(name, namePos), typeExpr, _)) =>
           walkMethodDeclAttributes(attributes).zip(TypeExprAnalyzer.typeExprType(typeParamsEnv, typeExpr)).flatMap {
             case (methodAttributes, typ) =>
               val defId = DefId()
-              val requireEmitKind = An.errorIf(methodAttributes.emitKind.isEmpty)(SourceMessage(namePos,
+              val requireEmitKind = An.errorIf(methodAttributes.emitKind.isEmpty)(PosMessage(namePos,
                 safe"Method `$name` is declared without `@[emitKind ...]`, which isn't supported yet"
               ))
 

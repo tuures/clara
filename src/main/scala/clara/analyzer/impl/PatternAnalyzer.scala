@@ -1,7 +1,8 @@
 package clara.analyzer.impl
 
 import clara.asg.{DefId, TermLiteral, Terms, TypeCons, Types}
-import clara.ast.{Ast, AstLiteral, Pos, SourceMessage}
+import clara.ast.{Ast, AstLiteral, Pos}
+import clara.message.PosMessage
 
 import clara.util.Safe._
 
@@ -89,7 +90,7 @@ case class PatternAnalyzerImpl(env: Env, refutable: Boolean, declaredIds: Option
       }
     case _ =>
       val qualified = (nsPath.map(_.name) :+ name.name).safeString(".")
-      An.error(SourceMessage(name.pos,
+      An.error(PosMessage(name.pos,
         safe"`$qualified` has no constructor to match, only tagged and boxed types have one"
       ))
   }
@@ -106,7 +107,7 @@ case class PatternAnalyzerImpl(env: Env, refutable: Boolean, declaredIds: Option
           })
         }
       case None if con.typeParams.isEmpty => An.valid(TypeCons.wrapper(con, Nil))
-      case None => An.error(SourceMessage(pos, "Could not infer type"))
+      case None => An.error(PosMessage(pos, "Could not infer type"))
     }
 
   def string(
@@ -152,7 +153,7 @@ case class PatternAnalyzerImpl(env: Env, refutable: Boolean, declaredIds: Option
 
   def capture(name: String, fromType: Option[Types.Type], pos: Pos): An[(Env, Terms.CapturePattern)] =
     // FIXME default to Top type and just give warning?
-    An.fromSomeOrError(fromType, SourceMessage(pos, "Could not infer type")).flatMap { fromType =>
+    An.fromSomeOrError(fromType, PosMessage(pos, "Could not infer type")).flatMap { fromType =>
       (declaredIds match {
         case Some(declaredIds) => An.valid(declaredIds.get(name).fold(env)(env.defineValue(name, _, fromType, pos)))
         case None => env.addValue(name, fromType, pos)
@@ -170,7 +171,7 @@ case class PatternAnalyzerImpl(env: Env, refutable: Boolean, declaredIds: Option
     case Some(fromType) if refutable => TypeInterpreter.disjoint(fromType, patternType).flatMap {
       case true =>
         val pattern = PatternAnalyzer.quotedPattern(pos)
-        An.error(SourceMessage(pos,
+        An.error(PosMessage(pos,
           safe"$pattern of type `${Types.toSource(patternType)}` can never match a value of type `${Types.toSource(fromType)}`"
         ))
       case false => TypeInterpreter.narrow(fromType, patternType)
@@ -183,7 +184,7 @@ case class PatternAnalyzerImpl(env: Env, refutable: Boolean, declaredIds: Option
   // TODO revisit if literal types get added
   def expectRefutable(pos: Pos): An[Unit] =
     if (refutable) An.valid(())
-    else An.error(SourceMessage(pos, safe"${PatternAnalyzer.quotedPattern(pos)} can fail to match, literal patterns can only be used in the cases of a piecewise function"))
+    else An.error(PosMessage(pos, safe"${PatternAnalyzer.quotedPattern(pos)} can fail to match, literal patterns can only be used in the cases of a piecewise function"))
 
 }
 

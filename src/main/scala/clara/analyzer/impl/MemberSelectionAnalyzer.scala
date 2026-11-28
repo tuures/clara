@@ -1,6 +1,7 @@
 package clara.analyzer.impl
 
-import clara.ast.{SourceMessage, Pos}
+import clara.ast.Pos
+import clara.message.PosMessage
 import clara.asg.{DefId, TypeConId, Terms, Types}
 
 import clara.util.Safe._
@@ -18,7 +19,7 @@ case class MemberSelectionAnalyzerImpl(env: Env, name: String, memberPos: Pos) {
   import MemberSelectionAnalyzerImpl._
 
   def memberSelection(objectTerm: Terms.ValueExpr): An[Terms.MemberSelection] = {
-    lazy val memberNotFound = SourceMessage(memberPos, safe"`$name` is not a member of type `${Types.toSource(objectTerm.typ)}`")
+    lazy val memberNotFound = PosMessage(memberPos, safe"`$name` is not a member of type `${Types.toSource(objectTerm.typ)}`")
 
     memberOfType(objectTerm.typ, Set.empty).flatMap(An.fromSomeOrError(_, memberNotFound)).flatMap { candidate =>
       selectedMember(objectTerm.typ, candidate.member).map { case (member, typ) =>
@@ -46,7 +47,7 @@ case class MemberSelectionAnalyzerImpl(env: Env, name: String, memberPos: Pos) {
       val candidates = union.types.zip(members).collect {
         case (alternative, Some(candidate)) if alternative !== Types.ErrorType => candidate
       }
-      lazy val differentMembers = SourceMessage(memberPos,
+      lazy val differentMembers = PosMessage(memberPos,
         safe"`$name` is a different member in the alternatives of `${Types.toSource(union)}`, which isn't supported yet"
       )
 
@@ -80,7 +81,7 @@ case class MemberSelectionAnalyzerImpl(env: Env, name: String, memberPos: Pos) {
   }
 
   def memberOfIntersection(intersection: Types.Intersection, unwrapped: Set[TypeConId]): An[Option[Candidate]] = {
-    lazy val severalMembers = SourceMessage(memberPos,
+    lazy val severalMembers = PosMessage(memberPos,
       safe"`$name` is a member of several parts of `${Types.toSource(intersection)}`, which isn't supported yet"
     )
 
@@ -131,7 +132,7 @@ case class MemberSelectionAnalyzerImpl(env: Env, name: String, memberPos: Pos) {
       case FieldCandidate(typ) => An.valid((Terms.SelectedField, typ))
       case MethodCandidate(method, receivers) =>
         lazy val section = safe"::methods${method.sectionTypeParams.map(_.name).safeString("<", ", ", ">")}"
-        lazy val noTypeArgs = SourceMessage(memberPos,
+        lazy val noTypeArgs = PosMessage(memberPos,
           safe"`$name` can't be selected from `${Types.toSource(objectType)}`, " +
             safe"no type arguments of `$section` fit all of its alternatives"
         )

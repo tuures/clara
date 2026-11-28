@@ -1,7 +1,8 @@
 package clara.analyzer
 
 import clara.asg.Terms
-import clara.ast.{Ast, SourceMessage}
+import clara.ast.Ast
+import clara.message.{Message, MessageLevel}
 
 import impl._
 
@@ -10,7 +11,12 @@ import impl._
 
 case class AnalyzedModule(result: AnResult[Terms.Block]) {
   def module: Option[Terms.Block] = result.value.toOption
-  def messages: Seq[SourceMessage] = (result.log.warnings ++ result.value.left.getOrElse(Seq())).sortBy(_.pos)
+  def messages: Seq[Message.Source] = {
+    val warnings = result.log.warnings.map(Message.Source(MessageLevel.Warning, _))
+    val errors = result.value.left.getOrElse(Seq()).map(Message.Source(MessageLevel.Error, _))
+
+    (warnings ++ errors).sortBy(_.message.pos)
+  }
 }
 
 object Analyzer {

@@ -3,7 +3,8 @@ package clara.analyzer.impl
 import clara.asg.{Namespace, Terms, TermLiteral, TypeConId, Types}
 import clara.asg.Types._
 import clara.asg.TypeCons.{TypeCon, WrapperTypeCon, OpaqueTypeCon, SingletonTypeCon, ParamCon}
-import clara.ast.{Ast, SourceMessage, Pos}
+import clara.ast.{Ast, Pos}
+import clara.message.PosMessage
 import clara.ast.Ast.TypeDefKind
 
 import clara.util.Safe._
@@ -24,7 +25,7 @@ object TypeInterpreter {
 
   def expectAssignable(t1: Type, t2: Type, pos: Pos): An[Unit] = withTypeStructures { impl =>
     An.errorIf(!impl.isAssignable(t1, t2))(
-      SourceMessage(pos, safe"Type `${Types.toSource(t1)}` is not assignable to type `${Types.toSource(t2)}`")
+      PosMessage(pos, safe"Type `${Types.toSource(t1)}` is not assignable to type `${Types.toSource(t2)}`")
     )
   }
 
@@ -425,7 +426,7 @@ case class TypeInterpreterImpl(
       // TODO: could this be expressed somehow as a reduce so that we accumulate the covered types
       // and check reachability in one pass, instead of using take(i) for each case, for better performance?
       case ((pattern, (astPattern, _)), i) if pattern.typ != ErrorType && isAssignable(pattern.typ, Types.Union(covered.take(i))) =>
-        SourceMessage(astPattern.pos,
+        PosMessage(astPattern.pos,
           safe"${PatternAnalyzer.quotedPattern(astPattern.pos)} is unreachable, earlier cases already match all its values"
         )
     }
@@ -444,13 +445,13 @@ case class TypeInterpreterImpl(
     // TODO remove when type patterns get runtime type tests
     val typeTestCases = patterns.zip(piecewise.pieces).zip(remainingTypes).collect {
       case ((pattern, (astPattern, _)), remainingType) if needsTypeTest(pattern, remainingType) =>
-        An.error(SourceMessage(astPattern.pos,
+        An.error(PosMessage(astPattern.pos,
           safe"${PatternAnalyzer.quotedPattern(astPattern.pos)} needs to test the type of the value at runtime, which isn't supported yet"
         ))
     }
 
     // TODO: show which values/patterns are not covered, i.e. which type/pattern is left uncovered
-    val exhaustive = An.errorIf(!isAssignable(matched, Types.Union(covered)))(SourceMessage(piecewise.pos,
+    val exhaustive = An.errorIf(!isAssignable(matched, Types.Union(covered)))(PosMessage(piecewise.pos,
       safe"Cases of the piecewise function don't match every value of type `${Types.toSource(matched)}`, e.g. add a last case `_ => ...`"
     ))
 
@@ -504,7 +505,7 @@ object TypeInterpreterImpl {
       safe"Type `${TypeCons.toSource(con)}` expects ${paramCons.length.toString} type arguments, but ${args.length.toString} given"
     }
 
-    SourceMessage(pos, message)
+    PosMessage(pos, message)
   }
 
   def matchTypeArgs(paramCons: Seq[ParamCon], args: Seq[Type], con: TypeCon, pos: Pos): An[Map[TypeConId, Type]] = {

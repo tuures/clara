@@ -1,7 +1,8 @@
 package clara.analyzer.impl
 
 import clara.asg.{Namespace, TermLiteral, Terms, TypeCons, Types}
-import clara.ast.{Ast, AstLiteral, Pos, SourceMessage}
+import clara.ast.{Ast, AstLiteral, Pos}
+import clara.message.PosMessage
 
 import clara.util.Safe._
 
@@ -87,7 +88,7 @@ case class ValueExprAnalyzerImpl(env: Env) {
 
   def callResultType(calleeTerm: Terms.ValueExpr, calleePos: Pos, argumentTerm: Terms.ValueExpr, argumentPos: Pos): An[Types.Type] = {
     lazy val cannotCall =
-      An.error(SourceMessage(calleePos, safe"Cannot call value of type `${Types.toSource(calleeTerm.typ)}`"))
+      An.error(PosMessage(calleePos, safe"Cannot call value of type `${Types.toSource(calleeTerm.typ)}`"))
 
     calleeTerm.typ match {
       case Types.ErrorType => An.valid(Types.ErrorType)
@@ -165,7 +166,7 @@ case class ValueExprAnalyzerImpl(env: Env) {
 
   def recordTerm(fields: Seq[Ast.FieldDef], expectedFieldTypes: Namespace[Types.Type]): An[Terms.Record] =
     An.step(fields)(Namespace.empty[Terms.Field]){ case (ns, Ast.FieldDef(name, typeExprOpt, body, pos)) =>
-      lazy val duplicateName = SourceMessage(pos, safe"Duplicate field name `$name`")
+      lazy val duplicateName = PosMessage(pos, safe"Duplicate field name `$name`")
 
       typeExprOpt.fold(An.valid(Option.empty[(Types.Type, Pos)])) { typeExpr =>
         TypeExprAnalyzer.typeExprType(env, typeExpr).map(typ => Some((typ, typeExpr.pos)))
@@ -199,7 +200,7 @@ case class ValueExprAnalyzerImpl(env: Env) {
         TypeInterpreter.wrapperConstructorFunc(con).map(Terms.RawConstructor(con, _))
       case _ =>
         val qualified = (nsPath.map(_.name) :+ name).safeString(".")
-        An.error(SourceMessage(pos, safe"`$qualified` has no constructor, only tagged and boxed types have one"))
+        An.error(PosMessage(pos, safe"`$qualified` has no constructor, only tagged and boxed types have one"))
     }
 
   def valueExprTerm(valueExpr: Ast.ValueExpr): An[Terms.ValueExpr] = valueExpr match {

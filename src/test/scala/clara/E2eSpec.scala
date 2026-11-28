@@ -1,28 +1,38 @@
 package clara
 
 import clara.testutil.BaseSpec
-import clara.util.Message
+import clara.message.{Message, MessageFormat}
+import clara.util.FileIo
 
 import java.nio.file.{Files, Paths, Path}
 import java.nio.charset.StandardCharsets
+import java.util.Comparator
 import scala.sys.process._
 
 class E2eSpec extends BaseSpec {
   val fixturesDir = Paths.get("src/test/resources/e2e")
 
-  def compile(claraFile: String): Either[Seq[Message], (String, Seq[Message])] =
-    Compiler.compileFile(fixturesDir.resolve(claraFile).toString)
+  def runModules(modules: Seq[CompiledModule], entry: ModulePath): (Int, String, String) = {
+    val outputDir = Files.createTempDirectory("clara-e2e")
 
-  def runJs(js: String): (Int, String, String) = {
-    val stdout = new StringBuilder
-    val stderr = new StringBuilder
+    try {
+      modules.foreach { module =>
+        FileIo.writeFile(outputDir.resolve(module.modulePath.outputFile), module.js).
+          fold(failure => fail(s"Could not write the module `${module.modulePath.outputFile}`: $failure"), identity)
+      }
 
-    val exitCode = Seq("node", "-e", js) ! ProcessLogger(
-      line => { stdout.append(line).append("\n"); () },
-      line => { stderr.append(line).append("\n"); () },
-    )
+      val stdout = new StringBuilder
+      val stderr = new StringBuilder
 
-    (exitCode, stdout.toString.stripSuffix("\n"), stderr.toString.stripSuffix("\n"))
+      val exitCode = Seq("node", outputDir.resolve(entry.outputFile).toString) ! ProcessLogger(
+        line => { stdout.append(line).append("\n"); () },
+        line => { stderr.append(line).append("\n"); () },
+      )
+
+      (exitCode, stdout.toString.stripSuffix("\n"), stderr.toString.stripSuffix("\n"))
+    } finally {
+      Files.walk(outputDir).sorted(Comparator.reverseOrder[Path]()).forEach(Files.delete(_))
+    }
   }
 
   def readFile(path: Path): Option[String] =
@@ -30,7 +40,7 @@ class E2eSpec extends BaseSpec {
     else None
 
   def formatMessages(messages: Seq[Message]): String =
-    messages.map(_.humanFormat).mkString("\n")
+    messages.map(MessageFormat.compact).mkString("\n")
 
   // Discover and register all .clara files in the fixtures directory
   if (Files.exists(fixturesDir)) {
@@ -44,21 +54,18 @@ class E2eSpec extends BaseSpec {
 
       if (expectedOutput.isDefined || expectedMessages.isDefined) {
         test(s"e2e: $testName") {
-          compile(fileName) match {
-            case Left(errors) =>
-              if (expectedOutput.isDefined) fail(s"Compilation failed:\n${formatMessages(errors)}")
-              expectedMessages.foreach { expected =>
-                assert(formatMessages(errors) === expected, "Compiler error mismatch")
-              }
-            case Right((js, warnings)) =>
-              expectedMessages.foreach { expected =>
-                assert(formatMessages(warnings) === expected, "Compiler warning mismatch")
-              }
-              expectedOutput.foreach { expected =>
-                val (exitCode, stdout, stderr) = runJs(js)
-                assert(exitCode === 0, s"Node.js exited with code $exitCode\nstderr: $stderr\njs:\n$js")
-                assert(stdout === expected, s"Output mismatch.\nExpected:\n$expected\nActual:\n$stdout\njs:\n$js")
-              }
+          val program = Compiler.compileProgram(claraPath.toString)
+
+          expectedMessages.foreach { expected =>
+            assert(formatMessages(program.messages) === expected, "Compiler message mismatch")
+          }
+          expectedOutput.foreach { expected =>
+            val modules = program.modules.getOrElse(fail(s"Compilation failed:\n${formatMessages(program.messages)}"))
+            val js = modules.map(_.js).mkString("\n")
+            val (exitCode, stdout, stderr) = runModules(modules, ModulePath(Seq(testName)))
+
+            assert(exitCode === 0, s"Node.js exited with code $exitCode\nstderr: $stderr\njs:\n$js")
+            assert(stdout === expected, s"Output mismatch.\nExpected:\n$expected\nActual:\n$stdout\njs:\n$js")
           }
         }
       }

@@ -2,7 +2,8 @@ package clara.analyzer.impl
 
 import clara.util.Safe._
 import clara.asg.{DefId, TypeConId, TypeCons, Types}
-import clara.ast.{Pos, SourceMessage}
+import clara.ast.Pos
+import clara.message.PosMessage
 
 
 // TODO: tracking usage of: 1) record fields (Uniq, String), 2) methods (Uniq, String)
@@ -36,8 +37,8 @@ object TypeStructures {
 }
 
 case class AnLog(
-  errors: Vector[SourceMessage] = Vector.empty,
-  warnings: Vector[SourceMessage] = Vector.empty,
+  errors: Vector[PosMessage] = Vector.empty,
+  warnings: Vector[PosMessage] = Vector.empty,
   usageTrace: UsageTrace = UsageTrace(),
   typeStructures: TypeStructures = TypeStructures.empty,
 ) {

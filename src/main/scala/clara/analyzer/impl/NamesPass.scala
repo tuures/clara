@@ -1,7 +1,8 @@
 package clara.analyzer.impl
 
 import clara.asg.{Terms, TypeCons, Types}
-import clara.ast.{Ast, SourceMessage}
+import clara.ast.Ast
+import clara.message.PosMessage
 
 import clara.util.Safe._
 
@@ -18,8 +19,8 @@ object NamesPass {
       An.deferErrors(env.addStandaloneNamespace(name, body.nsId, defId, pos))(env).flatMap(namespaceBody(_, body))
     case IndexedBlock.Extend(Ast.NamespaceDef(_, Ast.NameWithPos(name, pos), _, _), _) =>
       (block.firstTypeDef(name).map(_.ast.typeDefKind) match {
-        case None => An.error(SourceMessage(pos, safe"Cannot extend `$name`, there's no type `$name` defined in this scope"))
-        case Some(Ast.TypeDefKind.Singleton) => An.error(SourceMessage(pos, safe"Extending a singleton isn't supported yet"))
+        case None => An.error(PosMessage(pos, safe"Cannot extend `$name`, there's no type `$name` defined in this scope"))
+        case Some(Ast.TypeDefKind.Singleton) => An.error(PosMessage(pos, safe"Extending a singleton isn't supported yet"))
         case Some(_) => An.valid(())
       }).map(_ => (env, Nil))
     case _: IndexedBlock.MethodDeclSection | _: IndexedBlock.MethodDefSection => An.valid((env, Nil))
@@ -80,15 +81,15 @@ object NamesPass {
     val Ast.DeclTargetType(Ast.NameWithPos(name, namePos), typeParams, targetPos) = target
 
     lazy val rejectTypeParams = An.errorIf(typeParams.length > 0)(
-      SourceMessage(targetPos, safe"Cannot define type parameters for type `$name`")
+      PosMessage(targetPos, safe"Cannot define type parameters for type `$name`")
     )
 
     lazy val rejectStructure = An.errorFromSome(maybeTypeExpr)(maybeTypeExpr =>
-      SourceMessage(maybeTypeExpr.pos, safe"Cannot define structure for type `$name`")
+      PosMessage(maybeTypeExpr.pos, safe"Cannot define structure for type `$name`")
     )
 
     lazy val requireStructure = An.errorIf(maybeTypeExpr.isEmpty)(
-      SourceMessage(pos, safe"Structure needs to be defined for type `$name`")
+      PosMessage(pos, safe"Structure needs to be defined for type `$name`")
     )
 
     val kindErrors = typeDefKind match {

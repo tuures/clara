@@ -1,7 +1,8 @@
 package clara.analyzer.impl
 
 import clara.asg.{Types, Namespace}
-import clara.ast.{Ast, Pos, SourceMessage}
+import clara.ast.{Ast, Pos}
+import clara.message.PosMessage
 
 import clara.util.Safe._
 import clara.asg.TypeCons
@@ -25,7 +26,7 @@ case class TypeExprAnalyzerImpl(env: Env) {
     case Ast.NamedType(nsPath, name, typeArgs, pos) => namedType(nsPath, name, typeArgs, pos)
     case Ast.RecordType(fields, _) =>
       An.step(fields)(Namespace.empty[Types.Type]){ case (ns, Ast.FieldDecl(name, typeExpr, pos)) =>
-        lazy val duplicateName = SourceMessage(pos, safe"Duplicate field name `$name`")
+        lazy val duplicateName = PosMessage(pos, safe"Duplicate field name `$name`")
 
         typeExprType(typeExpr).flatMap { typ =>
           An.fromSomeOrError(ns.add((name, typ)), duplicateName)

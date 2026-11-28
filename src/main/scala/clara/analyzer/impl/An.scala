@@ -1,7 +1,8 @@
 package clara.analyzer.impl
 
 import clara.asg.{DefId, TypeConId, Types}
-import clara.ast.{Pos, SourceMessage}
+import clara.ast.Pos
+import clara.message.PosMessage
 
 
 case class AnResult[+A](value: Either[An.Errors, A], log: AnLog)
@@ -24,8 +25,8 @@ case class An[+A](runFrom: AnLog => (Option[A], AnLog)) {
     runFrom(log) match { case (result, nextLog) => (result.map(f), nextLog) }
   }
 
-  def tellWarnings(ms: Seq[SourceMessage]): An[A] = tell(AnLog(warnings = ms.toVector))
-  def tellWarning(m: SourceMessage): An[A] = tellWarnings(Vector(m))
+  def tellWarnings(ms: Seq[PosMessage]): An[A] = tell(AnLog(warnings = ms.toVector))
+  def tellWarning(m: PosMessage): An[A] = tellWarnings(Vector(m))
   def tellUsages(uses: Seq[(DefId, Pos)]): An[A] = {
     val defs = uses.groupMapReduce { case (defId, _) => defId } { case (_, pos) => Set(pos) }(_ ++ _)
 
@@ -52,7 +53,7 @@ case class An[+A](runFrom: AnLog => (Option[A], AnLog)) {
 }
 
 object An {
-  type Errors = Vector[SourceMessage]
+  type Errors = Vector[PosMessage]
 
   /** Successful analysis which produced a valid result, adding `log` to the log */
   object Valid {
@@ -63,18 +64,18 @@ object An {
 
   /** Analysis which could not be completed due to errors, adding `log` and the errors to the log */
   object Invalid {
-    def apply[A](errors: Vector[SourceMessage], log: AnLog): An[Nothing] =
+    def apply[A](errors: Vector[PosMessage], log: AnLog): An[Nothing] =
       An(previous => (None, previous.append(log).append(AnLog(errors = errors))))
   }
   /** Builds an Invalid with the error and no log. */
-  def error(e: SourceMessage): An[Nothing] = Invalid(Vector(e), AnLog())
+  def error(e: PosMessage): An[Nothing] = Invalid(Vector(e), AnLog())
 
   /** The log of everything analyzed before, as the result */
   def currentLog: An[AnLog] = An(log => (Some(log), log))
 
-  def errorIf(pred: Boolean)(e: SourceMessage): An[Unit] = if (pred) error(e) else valid(())
+  def errorIf(pred: Boolean)(e: PosMessage): An[Unit] = if (pred) error(e) else valid(())
 
-  def errorFromSome[A](o: Option[A])(f: A => SourceMessage): An[Unit] = o.map(a => error(f(a))).getOrElse(valid(()))
+  def errorFromSome[A](o: Option[A])(f: A => PosMessage): An[Unit] = o.map(a => error(f(a))).getOrElse(valid(()))
 
   /**
    * Combines sequence of independent analyses together, each runs after the previous one (also when one has no
@@ -91,7 +92,7 @@ object An {
 
   def fromSomeOrElse[A](o: Option[A], fallback: => An[A]): An[A] = o.map(An.valid).getOrElse(fallback)
 
-  def fromSomeOrError[A](o: Option[A], e: => SourceMessage): An[A] = fromSomeOrElse(o, An.error(e))
+  def fromSomeOrError[A](o: Option[A], e: => PosMessage): An[A] = fromSomeOrElse(o, An.error(e))
 
   /**
    * Starting with `initialResult` result, for each element in `as`,

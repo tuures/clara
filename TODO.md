@@ -1,5 +1,6 @@
 # Done
 
+- `Compiler.compileProgram`: each module is an ES module (`.mjs`), written next to its source or under `-o <dir>` in the same subdirectories; messages have a level (`Message.Source` and `Message.General`: error, warning), the CLI prints them all (`MessageFormat.compact`) and exits with 1 on an error; E2eSpec runs the modules with node
 - emitter: a method of a nested block no longer shadows a method of the same name in a block around it, it gets a numbered name (`P$$methods$name$2`)
 - cleanup for modules: the AST dump (`-p`) and the `-` input path are gone; "program" is "module" where it means one file (`AnalyzedModule`, `moduleBlockTerm`, the parser's `moduleBlock`)
 - construct patterns (`Some a`, `Option.Some s`) on boxed types (a tag test, `$value?.$type === 'Option.Some'`) and tagged types (no tag: in a case the argument pattern's runtime test has to tell the type apart from what the earlier cases left, Check 1 of plans/enum2.md); in parameters and value defs they unwrap (`(Name n) => ...`); the userland Option fixture (`option-desugared`) passes
@@ -61,11 +62,7 @@ Each step is a vertical slice (parser -> analyzer -> emitter) validated by an e2
    - Check 1 compares what the argument pattern's runtime test accepts (`TypeInterpreterImpl.testedType`) with the other alternatives by `disjoint`, so `testedType` must never be smaller than what the test really accepts: a boxed construct pattern tests only the con, not the type args (its tested type wraps what the argument pattern tests); a tuple pattern also accepts a sequence of that length once sequences exist (11); a literal counts as its whole type, which only matters once there are literal types
 6. modules and imports (plans/module-system.md), as vertical slices:
    - ~~6a. cleanup: the AST dump, the `-` input path, "program" to "module", method names that a nested block shadows~~ done
-   - 6b. `Compiler.compileProgram`, still one module per program:
-     - output as ES modules, one `.mjs` per module; `-o` is an optional output directory with the subdirectories of the sources (relative to the source root, the entry file's directory), without it each `.mjs` goes next to its source; the CLI no longer prints the JS
-     - `CompiledProgram(modules, messages)`, the messages are warnings and errors in source order like `AnalyzedProgram.messages`
-     - message levels, error and warning, so a failed compile no longer prints its warnings as errors
-     - E2eSpec writes the modules to a temp dir and runs the entry `.mjs` with node
+   - ~~6b. `Compiler.compileProgram`, still one module per program~~ done
    - 6c. `::import ./math`:
      - the whole module as a namespace named like the file, or only its top-level definition named like the file if it has one (`::import ./Option` imports the type `Option`)
      - loading: a path is relative to the importing file; a path leaving the source root isn't supported yet; a module name that isn't a Clara name is an error; an import cycle is an error naming the modules in it
@@ -152,6 +149,11 @@ Each step is a vertical slice (parser -> analyzer -> emitter) validated by an e2
 ## Other
 
 - `smoketest.clara` predates the unit and e2e tests: split it into e2e fixtures, unit tests, TODO items and IDEAS.md, then remove it
+- messages:
+  - a rich format as the CLI's default: each message quotes the code and underlines its position, with the reasons and related positions below; `MessageFormat.compact` stays for e2e fixtures and scripts
+  - reasons and related positions: `PosMessage(pos, message, reasons: Seq[Reason] = Nil, related: Seq[PosMessage] = Nil)` with `Reason(message, reasons)`, a tree without positions (like TypeScript's message chains and related information); `compact` shows the reasons indented on the lines below the message
+  - `TypeInterpreter.isAssignable` gives the reason it fails (`Option[Reason]` instead of `Boolean`), so "is not assignable" can say which nested type doesn't fit
+  - related positions show both `definedAt`s when two names in one message display the same (3a follow-up)
 
 # Open decisions
 

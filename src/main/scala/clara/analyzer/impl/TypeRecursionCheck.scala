@@ -1,7 +1,8 @@
 package clara.analyzer.impl
 
 import clara.asg.{TypeConId, TypeCons, Types}
-import clara.ast.{Ast, SourceMessage}
+import clara.ast.Ast
+import clara.message.PosMessage
 
 import clara.util.Safe._
 
@@ -51,13 +52,13 @@ object TypeRecursionCheck {
 
     val aliasCycleError =
       findCycle(component.filter(_.typeDefKind == Ast.TypeDefKind.Alias), referencesFrom, _ => true).map { cycle =>
-        SourceMessage(cycle.head.definedAt,
+        PosMessage(cycle.head.definedAt,
           safe"Recursive aliases aren't supported, the recursion needs to go through a tagged or boxed type: ${cycleText(cycle)}"
         )
       }
     val uncontractiveCycleError =
       findCycle(component.filterNot(_.typeDefKind == Ast.TypeDefKind.Boxed), referencesFrom, !_.guarded).map { cycle =>
-        SourceMessage(cycle.head.definedAt,
+        PosMessage(cycle.head.definedAt,
           safe"A recursive type can only refer to itself inside a tuple, a record, a function or a boxed type: ${cycleText(cycle)}"
         )
       }
@@ -67,7 +68,7 @@ object TypeRecursionCheck {
         // each type argument of the referred type must be a plain type parameter of the referring type
         filterNot(r => r.to.typeArgs.forall(arg => con.typeParams.exists(arg == Types.Param(_)))).
         map { r =>
-          SourceMessage(con.definedAt,
+          PosMessage(con.definedAt,
             safe"A recursive type can only refer to itself with type parameters as type arguments, not `${Types.toSource(r.to)}`"
           )
         }
